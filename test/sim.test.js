@@ -21,7 +21,7 @@ const {
   MIN_SPEED,
   MAX_SPEED,
 } = require('../src/renderer/sim');
-const { CAR_MODELS, modelCount, SPRITE_SPEC, spriteFileName, boundsFor, spriteBounds } = require('../src/renderer/cars');
+const { CAR_MODELS, modelCount, SPRITE_SPEC, directionFileName } = require('../src/renderer/cars');
 
 test('short click cycles cars and a drag drops', () => {
   assert.equal(classifyRelease(0, 80), 'switch');
@@ -30,14 +30,13 @@ test('short click cycles cars and a drag drops', () => {
   assert.equal(classifyRelease(2, CLICK_MAX_MS + 50), 'none');
 });
 
-test('five distinct toy cars', () => {
+test('five original toy cars, no beetle', () => {
   assert.equal(modelCount(), 5);
-  const names = new Set(CAR_MODELS.map((car) => car.name));
-  assert.equal(names.size, 5);
   assert.deepEqual(
     CAR_MODELS.map((car) => car.id),
-    ['race', 'taxi', 'pickup', 'police', 'beetle']
+    ['delivery', 'pickup', 'formula', 'icecream', 'city']
   );
+  assert.equal(CAR_MODELS.some((car) => car.id === 'beetle'), false);
 });
 
 test('drop near the track snaps, drop away parks', () => {
@@ -123,43 +122,41 @@ test('heading eases toward the tangent instead of snapping', () => {
   assert.ok(remaining > 0.2);
 });
 
-test('click hit area follows the car and misses empty desktop', () => {
-  const bounds = boundsFor(0);
-  const state = { x: 400, y: 300, angle: 0 };
-  assert.equal(hitTest(400, 300, state, bounds), true);
-  assert.equal(hitTest(400 + bounds.maxX + 40, 300, state, bounds), false);
+test('click hit area is around the pivot and does not mirror', () => {
+  const state = { x: 400, y: 300, angle: 0, depth: 1 };
+  assert.equal(hitTest(400, 290, state), true);
+  assert.equal(hitTest(400, 360, state), false);
   state.angle = Math.PI;
-  assert.equal(hitTest(400 - 20, 300, state, bounds), true);
-  assert.equal(hitTest(10, 10, state, bounds), false);
+  assert.equal(hitTest(400, 290, state), true);
+  assert.equal(hitTest(10, 10, state), false);
 });
 
-test('sprite spec matches the designer handoff', () => {
-  assert.equal(SPRITE_SPEC.fileWidth, 128);
-  assert.equal(SPRITE_SPEC.fileHeight, 64);
-  assert.equal(SPRITE_SPEC.displayWidth, 64);
-  assert.equal(SPRITE_SPEC.displayHeight, 32);
-  assert.equal(SPRITE_SPEC.anchorX, 64);
-  assert.equal(SPRITE_SPEC.anchorY, 58);
-  assert.equal(SPRITE_SPEC.directory, 'assets/cars');
-  assert.deepEqual(
-    CAR_MODELS.map((_car, index) => spriteFileName(index)),
-    ['car-1.png', 'car-2.png', 'car-3.png', 'car-4.png', 'car-5.png']
-  );
-  const box = spriteBounds();
-  assert.equal(box.minX, -32);
-  assert.equal(box.maxX, 32);
-  assert.equal(box.minY, -29);
-  assert.equal(box.maxY, 3);
-  assert.equal(box.maxY - box.minY, 32);
+test('32 directions match canvas atan2 and hold across a boundary', () => {
+  const { selectDirection, rawDirection, DIRECTION_COUNT } = require('../src/renderer/cars');
+  assert.equal(DIRECTION_COUNT, 32);
+  assert.equal(rawDirection(0), 0);
+  assert.equal(rawDirection(Math.PI / 2), 8);
+  assert.equal(rawDirection(Math.PI), 16);
+  assert.equal(rawDirection(-Math.PI / 2), 24);
+  const step = Math.PI * 2 / 32;
+  assert.equal(selectDirection(step * 0.4, 0), 0);
+  assert.equal(selectDirection(step * 0.8, 0), 1);
 });
 
-test('designer sprite files are 128x64 pngs', () => {
+test('direction sprites are 256 square with a center pivot spec', () => {
+  const cfg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'tools', 'render', 'config.json'), 'utf8'));
+  assert.equal(cfg.directions, SPRITE_SPEC.directions);
+  assert.equal(SPRITE_SPEC.fileWidth, 256);
+  assert.equal(SPRITE_SPEC.displayWidth, 128);
+  assert.equal(SPRITE_SPEC.anchorX, 128);
+  assert.equal(SPRITE_SPEC.anchorY, 128);
   const dir = path.join(__dirname, '..', 'assets', 'cars');
-  for (let i = 0; i < modelCount(); i++) {
-    const buf = fs.readFileSync(path.join(dir, spriteFileName(i)));
-    assert.equal(buf.readUInt32BE(16), 128);
-    assert.equal(buf.readUInt32BE(20), 64);
+  for (const car of CAR_MODELS) {
+    const buf = fs.readFileSync(path.join(dir, directionFileName(car.id, 0)));
+    assert.equal(buf.readUInt32BE(16), 256);
+    assert.equal(buf.readUInt32BE(20), 256);
     assert.equal(buf[25], 6);
+    assert.equal(fs.existsSync(path.join(dir, directionFileName(car.id, 31))), true);
   }
 });
 

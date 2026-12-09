@@ -72,10 +72,6 @@
     document.documentElement.dataset.ready = '1';
   }
 
-  function currentBounds() {
-    return carApi.boundsFor(state.model);
-  }
-
   function setInteractive(next) {
     if (next === interactive) return;
     interactive = next;
@@ -92,7 +88,7 @@
       document.body.classList.remove('over-car');
       return;
     }
-    const over = cursor.valid && sim.hitTest(cursor.x, cursor.y, state, currentBounds());
+    const over = cursor.valid && sim.hitTest(cursor.x, cursor.y, state);
     setInteractive(over);
   }
 
@@ -113,31 +109,15 @@
   }
 
   function paintCar() {
-    sim.updateFacing(state);
     const depth = state.depth == null ? 1 : state.depth;
     const depthScale = 0.87 + 0.13 * depth;
     const squash = state.squash || 0;
-    const bob = Math.sin((state.spin || 0) * 2) * 0.75;
-    const hop = (state.bump || 0) + squash * 1.6;
-    const flip = state.facing < 0;
-
-    ctx.save();
-    ctx.translate(state.x, state.y + 2);
-    ctx.scale(depthScale, depthScale * 0.42);
-    ctx.beginPath();
-    ctx.arc(0, 0, 26, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(30, 24, 18, ' + (0.1 + 0.08 * depth) + ')';
-    ctx.fill();
-    ctx.restore();
-
+    state.frameHold = carApi.selectDirection(state.angle || 0, state.frameHold);
     ctx.save();
     ctx.globalAlpha = 0.8 + 0.2 * depth;
     ctx.translate(state.x, state.y);
-    ctx.rotate(state.angle);
-    if (flip) ctx.scale(1, -1);
-    ctx.translate(0, -(bob + hop));
-    ctx.scale(depthScale * (1 + squash * 0.12), depthScale * (1 - squash * 0.16));
-    carApi.drawCar(ctx, state.model, flip ? -(state.spin || 0) : state.spin);
+    ctx.scale(depthScale * (1 + squash * 0.06), depthScale * (1 - squash * 0.08));
+    carApi.drawDirectionSprite(ctx, state.model, state.frameHold);
     ctx.restore();
   }
 
@@ -172,7 +152,7 @@
     if (!track || event.button !== 0) return;
     const p = localPoint(event);
     cursor = { x: p.x, y: p.y, valid: true };
-    if (!sim.hitTest(p.x, p.y, state, currentBounds())) return;
+    if (!sim.hitTest(p.x, p.y, state)) return;
     gesture = {
       id: event.pointerId,
       x: p.x,
@@ -245,17 +225,6 @@
   pet.onNextCar(() => {
     sim.nextModel(state, carApi.modelCount());
   });
-  pet.onSprites((urls) => {
-    carApi.useSprites(urls);
-  });
-  if (!window.pet) {
-    const standalone = [];
-    for (let i = 0; i < carApi.modelCount(); i++) {
-      standalone.push('../../assets/cars/' + carApi.spriteFileName(i));
-    }
-    if (!params.has('nosprites')) carApi.useSprites(standalone);
-  }
-
   function renderModelCard(model) {
     const spec = carApi.CAR_MODELS[model % carApi.modelCount()];
     const card = document.createElement('canvas');
@@ -270,9 +239,8 @@
     g.textBaseline = 'middle';
     g.fillText(spec.name, card.width / 2, 36);
     g.save();
-    g.translate(card.width / 2, 210);
-    g.scale(2.35, 2.35);
-    carApi.drawCar(g, model, 0.7);
+    g.translate(card.width / 2, 170);
+    carApi.drawDirectionSprite(g, model, 0);
     g.restore();
     return card.toDataURL('image/png');
   }
@@ -299,7 +267,7 @@
     spriteStatus() {
       return {
         settled: carApi.spritesSettled(),
-        using: carApi.CAR_MODELS.map((_car, index) => carApi.hasSprite(index)),
+        using: carApi.loadedCounts(),
       };
     },
     advance(dt) {
@@ -369,9 +337,8 @@
       ctx.textBaseline = 'middle';
       ctx.fillText(spec.name, w / 2, h / 2 - 120);
       ctx.save();
-      ctx.translate(w / 2, h / 2 + 36);
-      ctx.scale(3.1, 3.1);
-      carApi.drawCar(ctx, index, 0.4);
+    ctx.translate(w / 2, h / 2 + 24);
+    carApi.drawDirectionSprite(ctx, index, 0);
       ctx.restore();
     },
     freeze(value) {

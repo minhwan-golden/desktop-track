@@ -51,24 +51,27 @@ Quit from the tray icon. An unpackaged run also quits with Ctrl+Shift+Q.
 
 ## Car sprites
 
-The five cars ship as transparent PNGs. The canvas drawings are only the fallback if a file is missing.
+v0.2 uses pre-rendered direction sprites. The five toy shapes are delivery van, pickup, formula, ice cream truck, and flat-roof city car. Drop-in replacements keep the same file names.
 
 | | |
 | --- | --- |
-| Path | `assets/cars/car-1.png` … `assets/cars/car-5.png` |
-| File size | 128×64 px, transparent background |
-| On screen | 64×32 CSS pixels. The file is 2× so it stays sharp on HiDPI. |
-| Pose | side view, facing right, horizontally centered |
-| Anchor | wheel bottoms at **y = 58** (6px above the bottom edge). That point is placed on the track centerline. The road is **24px** wide on screen. |
-| Order | 1 race car, 2 taxi, 3 pickup, 4 police car, 5 beetle |
+| Path | `assets/cars/<carId>/<carId>_d00.png` … `_d31.png` |
+| Cars | `delivery`, `pickup`, `formula`, `icecream`, `city` |
+| File | 256×256 transparent PNG (rendered at 512 then Lanczos) |
+| On screen | 128×128, car body about 64px long. No runtime rotation or flip. |
+| Pivot | wheel ground-contact center at pixel **(128, 128)** in every frame |
+| Order | `d00` nose to screen +x. Index increases clockwise, same as `atan2` (`d08` down, `d16` left, `d24` up). |
+| Frame | `i = ((Math.round(angle / (2π/32)) % 32) + 32) % 32`, with a small hysteresis so a curve does not flicker on a boundary |
 
+Re-render the temporary placeholders (Blender 4, headless):
+
+```bash
+npm run render:sprites
 ```
-assets/cars/car-1.png
-assets/cars/car-2.png
-assets/cars/car-3.png
-assets/cars/car-4.png
-assets/cars/car-5.png
-```
+
+That runs `blender -b -P tools/render/render_sprites.py`. The single knob is `directions` in `tools/render/config.json` (32). To swap in a designer model, drop `tools/render/models/<carId>.glb` or `.blend` and re-run; `CAR_MODEL=/path/to/car.glb` overrides every car. The app only cares about the PNG names above, so final art can replace the files with no code change.
+
+If OpenGL fails in a headless session, run `xvfb-run -a npm run render:sprites`.
 
 ![Race car, taxi, pickup, police car, and beetle](docs/screenshots/car_models.png)
 

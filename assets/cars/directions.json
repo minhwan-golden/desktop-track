@@ -1,0 +1,21 @@
+{
+  "directions": 32,
+  "stepDegrees": 11.25,
+  "fileSize": 256,
+  "displaySize": 128,
+  "pivot": [
+    128,
+    128
+  ],
+  "d00": "nose +x, screen right",
+  "order": "clockwise on screen, same as canvas atan2",
+  "elevationDeg": 25.0,
+  "cameraEulerXDeg": 65.0,
+  "cars": [
+    "delivery",
+    "pickup",
+    "formula",
+    "icecream",
+    "city"
+  ]
+}

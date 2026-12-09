@@ -1,0 +1,20 @@
+{
+  "directions": 32,
+  "elevationDeg": 25,
+  "cameraEulerXDeg": 65,
+  "azimuthDeg": 0,
+  "renderSize": 512,
+  "fileSize": 256,
+  "displaySize": 128,
+  "pivot": [128, 128],
+  "outlinePxAtRender": 4,
+  "shadowOffsetPxAtRender": [10, 10],
+  "shadowOpacity": 0.18,
+  "roughness": 0.4,
+  "specular": 0.45,
+  "clearcoat": 0.2,
+  "windowClearcoat": 0.15,
+  "keyAzimuthDeg": 45,
+  "keyElevationDeg": 50,
+  "cars": ["delivery", "pickup", "formula", "icecream", "city"]
+}

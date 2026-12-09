@@ -8,8 +8,8 @@ const puppeteer = require('puppeteer-core');
 
 const WIDTH = 1280;
 const HEIGHT = 720;
-const FRAMES = 60;
-const IDS = ['race', 'taxi', 'pickup', 'police', 'beetle'];
+const FRAMES = 15 * 30;
+const IDS = ['delivery', 'pickup', 'formula', 'icecream', 'city'];
 
 function chromePath() {
   if (process.env.CHROME_PATH) return process.env.CHROME_PATH;
@@ -77,7 +77,7 @@ async function main() {
     await page.waitForSelector('html[data-ready="1"]');
     await page.waitForFunction(() => {
       const status = window.desktopTrack && window.desktopTrack.spriteStatus();
-      return status && status.settled && status.using.length === 5 && status.using.every(Boolean);
+      return status && status.settled && status.using.length === 5 && status.using.every((count) => count >= 32);
     }, { timeout: 8000 });
 
     const trackShot = path.join(outDir, 'track_work_area.png');
@@ -127,15 +127,12 @@ async function main() {
       fs.rmSync(shot, { force: true });
     }
 
-    const weave = await page.evaluate(() => {
+    await page.evaluate(() => {
       window.desktopTrack.setModel(0);
-      const fraction = window.desktopTrack.weaveFraction();
-      window.desktopTrack.seekFraction(fraction);
-      return fraction;
+      window.desktopTrack.seekFraction(0);
     });
-    console.log('weave start fraction', weave);
     for (let i = 0; i < FRAMES; i++) {
-      await page.evaluate((dt) => window.desktopTrack.advance(dt), 1 / 12);
+      await page.evaluate((dt) => window.desktopTrack.advance(dt), 1 / 30);
       const file = path.join(frameDir, 'frame_' + String(i).padStart(3, '0') + '.png');
       await page.screenshot({ path: file });
     }
@@ -191,7 +188,7 @@ async function main() {
   const filter = 'pad=iw:ih+48:0:0:color=0x1B1B1B,drawbox=x=12:y=ih-40:w=28:h=28:color=0x0078D4:t=fill,drawbox=x=50:y=ih-36:w=18:h=18:color=0x3C3C3C:t=fill,scale=960:-2:flags=lanczos';
   run('ffmpeg', [
     '-y',
-    '-framerate', '12',
+    '-framerate', '30',
     '-i', path.join(frameDir, 'frame_%03d.png'),
     '-vf', filter,
     '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-movflags', '+faststart',
@@ -199,14 +196,14 @@ async function main() {
   ]);
   run('ffmpeg', [
     '-y',
-    '-framerate', '12',
+    '-framerate', '30',
     '-i', path.join(frameDir, 'frame_%03d.png'),
     '-vf', filter + ',palettegen=max_colors=160',
     palette,
   ]);
   run('ffmpeg', [
     '-y',
-    '-framerate', '12',
+    '-framerate', '30',
     '-i', path.join(frameDir, 'frame_%03d.png'),
     '-i', palette,
     '-lavfi', filter + '[x];[x][1:v]paletteuse=dither=bayer:bayer_scale=3',

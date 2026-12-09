@@ -50,3 +50,4 @@ jobs:
           files: dist/*.exe
           generate_release_notes: true
           name: Desktop Track ${{ github.ref_name }}
+          prerelease: ${{ contains(github.ref_name, 'proto') }}

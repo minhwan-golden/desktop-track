@@ -1,6 +1,6 @@
 {
   "name": "desktop-track",
-  "version": "0.1.1",
+  "version": "0.2.0-proto",
   "private": true,
   "description": "A toy car that drives a looping track over the Windows desktop.",
   "main": "src/main.js",
@@ -14,6 +14,7 @@
     "test": "node --test",
     "icons": "node scripts/make-icons.js",
     "capture": "node scripts/capture.js",
+    "render:sprites": "blender -b -P tools/render/render_sprites.py --",
     "smoke": "electron . --smoke --no-sandbox",
     "build": "electron-builder --win portable --publish never"
   },

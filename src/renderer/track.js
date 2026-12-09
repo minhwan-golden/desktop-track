@@ -521,15 +521,23 @@
     ctx.restore();
   }
 
+  const TOY_BLUE = '#2F7BD6';
+  const TOY_BLUE_DARK = '#1F57A0';
+  const CREAM = '#F6EEDC';
+  const NAVY = '#1B2A4A';
+
   function paintRoad(ctx, path, recessed) {
     const scale = recessed ? 0.88 : 1;
-    const dim = recessed ? 0.9 : 1;
     ctx.save();
-    ctx.globalAlpha = dim;
-    strokePath(ctx, path, RAIL_WIDTH * scale, recessed ? '#0a326e' : '#0d47a1');
-    strokePath(ctx, path, ROAD_WIDTH * scale, recessed ? '#1565c0' : '#1e88e5');
-    strokePath(ctx, path, 4 * scale, recessed ? 'rgba(255,255,255,0.14)' : 'rgba(255,255,255,0.38)');
-    strokePath(ctx, path, 2.2, 'rgba(255,255,255,0.94)', [12, 16]);
+    ctx.globalAlpha = recessed ? 0.9 : 1;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    strokePath(ctx, path, 30 * scale, 'rgba(27,42,74,0.18)', null, 7);
+    strokePath(ctx, path, 26 * scale, CREAM, null, 5);
+    strokePath(ctx, path, 22 * scale, TOY_BLUE_DARK, null, 4);
+    strokePath(ctx, path, 18 * scale, '#ffffff', null, 0);
+    strokePath(ctx, path, 14 * scale, recessed ? '#1F57A0' : TOY_BLUE, null, 0);
+    strokePath(ctx, path, 1.7, CREAM, [9, 11], 0);
     ctx.restore();
   }
 
@@ -547,40 +555,69 @@
   function drawPillar(ctx, track) {
     const layout = track.layout;
     const x = layout.pillarX;
-    const y0 = layout.top - 4;
-    const y1 = layout.height;
-    const width = layout.pillarWidth;
-    const core = width * 0.78;
+    const base = layout.height;
+    const roof = Math.max(18, layout.top - 46);
+    const width = Math.max(46, Math.min(68, layout.width * 0.042));
+    const left = x - width / 2;
+    const bodyTop = roof + 22;
+    const bodyH = Math.max(40, base - bodyTop);
     ctx.save();
-    ctx.fillStyle = 'rgba(40, 30, 20, 0.12)';
-    roundRectPath(ctx, x - core / 2 + 3, y0 + 6, core, y1 - y0, 7);
+    ctx.fillStyle = 'rgba(27,42,74,0.16)';
+    roundRectPath(ctx, left + 6, bodyTop + 8, width, bodyH, 6);
     ctx.fill();
 
-    const g = ctx.createLinearGradient(x - core, 0, x + core, 0);
-    g.addColorStop(0, '#f7f3ea');
-    g.addColorStop(0.48, '#e6ddd0');
-    g.addColorStop(1, '#b7aa9a');
-    ctx.fillStyle = g;
-    roundRectPath(ctx, x - core / 2, y0, core, y1 - y0, 7);
+    ctx.fillStyle = '#F6EEDC';
+    ctx.strokeStyle = '#1B2A4A';
+    ctx.lineWidth = 2;
+    roundRectPath(ctx, left, bodyTop, width, bodyH, 5);
     ctx.fill();
-
-    ctx.strokeStyle = '#8a7b6b';
-    ctx.lineWidth = Math.max(2, width * 0.12);
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.moveTo(x - width * 0.32, y0 + 3);
-    ctx.lineTo(x - width * 0.32, y1);
-    ctx.moveTo(x + width * 0.32, y0 + 3);
-    ctx.lineTo(x + width * 0.32, y1);
     ctx.stroke();
 
-    ctx.beginPath();
-    ctx.ellipse(x, y0, width * 0.46, 5.5, 0, 0, Math.PI * 2);
-    ctx.fillStyle = '#fbf8f2';
+    const cols = 3;
+    const rows = Math.max(4, Math.floor(bodyH / 22));
+    const gw = width - 16;
+    const gh = bodyH - 18;
+    for (let row = 0; row < rows; row++) {
+      for (let col = 0; col < cols; col++) {
+        const wx = left + 8 + (col * gw) / cols;
+        const wy = bodyTop + 10 + (row * gh) / rows;
+        ctx.fillStyle = (row + col) % 4 === 0 ? '#F6EEDC' : '#8FB4D6';
+        ctx.fillRect(wx, wy, gw / cols - 4, Math.min(10, gh / rows - 4));
+        ctx.strokeStyle = '#1B2A4A';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(wx, wy, gw / cols - 4, Math.min(10, gh / rows - 4));
+      }
+    }
+
+    ctx.restore();
+  }
+
+  function drawTank(ctx, track) {
+    const layout = track.layout;
+    const x = layout.pillarX;
+    const width = Math.max(46, Math.min(68, layout.width * 0.042));
+    const roof = Math.max(18, layout.top - 46);
+    const tankW = width * 0.5;
+    const tankH = 20;
+    const tankY = roof;
+    ctx.save();
+    ctx.fillStyle = '#E8453C';
+    ctx.strokeStyle = '#1B2A4A';
+    ctx.lineWidth = 2;
+    roundRectPath(ctx, x - tankW / 2, tankY, tankW, tankH, 3);
     ctx.fill();
-    ctx.lineWidth = 1;
-    ctx.strokeStyle = '#a89886';
     ctx.stroke();
+    ctx.beginPath();
+    ctx.ellipse(x, tankY, tankW / 2, 5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(x, roof - 14);
+    ctx.lineTo(x, tankY);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(x, roof - 14, 2.2, 0, Math.PI * 2);
+    ctx.fill();
     ctx.restore();
   }
 
@@ -598,6 +635,7 @@
     if (drawFront) {
       strokePath(ctx, paths.front, RAIL_WIDTH + 1, 'rgba(25, 35, 55, 0.10)', null, 3);
       paintRoad(ctx, paths.front, false);
+      if (!phase || phase === 'front') drawTank(ctx, track);
     }
   }
 

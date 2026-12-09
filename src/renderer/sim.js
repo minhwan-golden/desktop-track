@@ -181,23 +181,20 @@
     return 'none';
   }
 
-  /**
-   * Local-space hit test. `bounds` is {minX, maxX, minY, maxY} around the
-   * track anchor (wheel contact). The car faces +x, roof toward -y, and is
-   * flipped vertically when the nose points left so the roof stays screen-up.
-   */
-  function hitTest(px, py, state, bounds) {
-    const dx = px - state.x;
-    const dy = py - state.y;
-    const cos = Math.cos(state.angle);
-    const sin = Math.sin(state.angle);
-    let lx = dx * cos + dy * sin;
-    let ly = -dx * sin + dy * cos;
-    if (cos < 0) ly = -ly;
-    const pad = 8;
-    return lx >= bounds.minX - pad && lx <= bounds.maxX + pad
-      && ly >= bounds.minY - pad && ly <= bounds.maxY + pad;
-  }
+/**
+ * Screen-space hit test around the wheel-contact pivot. The pre-rendered
+ * frame is not rotated or flipped, and the body sits mostly above the
+ * contact point, so there is no left/right mirror compensation.
+ */
+function hitTest(px, py, state) {
+  const depth = state.depth == null ? 1 : state.depth;
+  const scale = 0.87 + 0.13 * depth;
+  const dx = (px - state.x) / scale;
+  const dy = (py - state.y) / scale;
+  const nx = dx / 36;
+  const ny = (dy + 12) / 28;
+  return nx * nx + ny * ny <= 1;
+}
 
   return {
     BASE_SPEED,

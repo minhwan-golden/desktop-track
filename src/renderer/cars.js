@@ -313,127 +313,132 @@
     ctx.fillRect(42, 6, 6, 3);
   }
 
+  // Original toy shapes. Beetle is gone. Final art replaces the PNGs in place.
   const CAR_MODELS = [
-    { id: 'race', name: 'Race car', draw: drawRace },
-    { id: 'taxi', name: 'Taxi', draw: drawTaxi },
-    { id: 'pickup', name: 'Pickup', draw: drawPickup },
-    { id: 'police', name: 'Police car', draw: drawPolice },
-    { id: 'beetle', name: 'Beetle', draw: drawBeetle },
+    { id: 'delivery', name: 'Delivery van', color: '#2F7BD6' },
+    { id: 'pickup', name: 'Pickup', color: '#E8453C' },
+    { id: 'formula', name: 'Formula', color: '#E8453C' },
+    { id: 'icecream', name: 'Ice cream truck', color: '#F6EEDC' },
+    { id: 'city', name: 'City car', color: '#F5B82E' },
   ];
 
-  // Canvas drawings keep their wheels around local y = 20. Drawing shifts
-  // by this amount so the contact point is the origin, matching sprite y=58.
-  const CANVAS_WHEEL_Y = 20;
+  // Must match tools/render/config.json. d00 faces screen +x; index increases
+  // clockwise, the same direction as canvas atan2 (y down).
+  const DIRECTION_COUNT = 32;
+  const DIRECTION_STEP = Math.PI * 2 / DIRECTION_COUNT;
 
   /**
-   * PNG sprites, optional. See README.
-   * 128×64 file, drawn at 64×32. Anchor is the horizontal center and the
-   * wheel bottoms (y = 58), and that point sits on the track centerline.
+   * 256×256 file, shown at 128×128. Pivot (128,128) is the wheel contact,
+   * which is the center of both the file and the on-screen square.
+   * The car graphic itself is about 64px long on screen.
    */
   const SPRITE_SPEC = {
-    fileWidth: 128,
-    fileHeight: 64,
-    displayWidth: 64,
-    displayHeight: 32,
-    anchorX: 64,
-    anchorY: 58,
+    fileWidth: 256,
+    fileHeight: 256,
+    displayWidth: 128,
+    displayHeight: 128,
+    anchorX: 128,
+    anchorY: 128,
+    directions: DIRECTION_COUNT,
     directory: 'assets/cars',
   };
 
-  // Hit boxes in anchor space: origin on the wheel contact, roof toward -y.
-  const CANVAS_BOUNDS = [
-    { minX: -52, maxX: 52, minY: -40, maxY: 2 },
-    { minX: -46, maxX: 46, minY: -52, maxY: 2 },
-    { minX: -54, maxX: 50, minY: -42, maxY: 3 },
-    { minX: -48, maxX: 48, minY: -48, maxY: 2 },
-    { minX: -50, maxX: 50, minY: -46, maxY: 2 },
-  ];
-
-  const loaded = [null, null, null, null, null];
+  const frames = CAR_MODELS.map(() => new Array(DIRECTION_COUNT).fill(null));
   let spriteExpected = 0;
   let spriteFinished = 0;
 
-  function spriteFileName(index) {
-    return 'car-' + (index + 1) + '.png';
+  function directionFileName(id, index) {
+    const n = String(index).padStart(2, '0');
+    return id + '/' + id + '_d' + n + '.png';
   }
 
-  function spriteBounds() {
-    const sx = SPRITE_SPEC.displayWidth / SPRITE_SPEC.fileWidth;
-    const sy = SPRITE_SPEC.displayHeight / SPRITE_SPEC.fileHeight;
-    return {
-      minX: -SPRITE_SPEC.anchorX * sx,
-      maxX: (SPRITE_SPEC.fileWidth - SPRITE_SPEC.anchorX) * sx,
-      minY: -SPRITE_SPEC.anchorY * sy,
-      maxY: (SPRITE_SPEC.fileHeight - SPRITE_SPEC.anchorY) * sy,
-    };
+  function rawDirection(angle) {
+    const i = Math.round(angle / DIRECTION_STEP);
+    return ((i % DIRECTION_COUNT) + DIRECTION_COUNT) % DIRECTION_COUNT;
+  }
+
+  /**
+   * Nearest of the 32 baked headings, with a little hysteresis so the frame
+   * does not flicker when the smoothed angle sits on a boundary.
+   */
+  function selectDirection(angle, hold) {
+    const next = rawDirection(angle);
+    if (hold == null || hold === next) return next;
+    const center = hold * DIRECTION_STEP;
+    let a = angle;
+    while (a - center > Math.PI) a -= Math.PI * 2;
+    while (center - a > Math.PI) a += Math.PI * 2;
+    if (Math.abs(a - center) < DIRECTION_STEP * 0.62) return hold;
+    return next;
   }
 
   function hasSprite(model) {
-    return Boolean(loaded[model % CAR_MODELS.length]);
+    const row = frames[model % CAR_MODELS.length];
+    return Boolean(row && row[0]);
   }
 
-  function boundsFor(model) {
-    const index = model % CAR_MODELS.length;
-    return loaded[index] ? spriteBounds() : CANVAS_BOUNDS[index];
+  function loadedCounts() {
+    return frames.map((row) => row.filter(Boolean).length);
   }
 
   function spritesSettled() {
     return spriteFinished >= spriteExpected;
   }
 
-  function useSprites(urls) {
-    if (typeof Image === 'undefined' || !urls) return;
-    urls.forEach((url, index) => {
-      if (!url || index >= CAR_MODELS.length) return;
-      spriteExpected += 1;
-      const img = new Image();
-      const finish = () => {
-        spriteFinished += 1;
-      };
-      img.onload = () => {
-        if (img.naturalWidth > 0 && img.naturalHeight > 0) loaded[index] = img;
-        finish();
-      };
-      img.onerror = () => {
-        loaded[index] = null;
-        finish();
-      };
-      img.src = url;
+  function loadDirectionSprites() {
+    if (typeof Image === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.has('nosprites')) return;
+    CAR_MODELS.forEach((car, model) => {
+      for (let dir = 0; dir < DIRECTION_COUNT; dir++) {
+        spriteExpected += 1;
+        const img = new Image();
+        const finish = () => {
+          spriteFinished += 1;
+        };
+        img.onload = () => {
+          if (img.naturalWidth > 0) frames[model][dir] = img;
+          finish();
+        };
+        img.onerror = () => finish();
+        img.src = '../../assets/cars/' + directionFileName(car.id, dir);
+      }
     });
   }
 
-  function drawCar(ctx, model, spin) {
+  function drawDirectionSprite(ctx, model, direction) {
     const index = model % CAR_MODELS.length;
-    const img = loaded[index];
-    if (img) {
-      const dw = SPRITE_SPEC.displayWidth;
-      const dh = SPRITE_SPEC.displayHeight;
-      const ax = SPRITE_SPEC.anchorX * (img.naturalWidth / SPRITE_SPEC.fileWidth);
-      const ay = SPRITE_SPEC.anchorY * (img.naturalHeight / SPRITE_SPEC.fileHeight);
-      ctx.drawImage(img, -ax * (dw / img.naturalWidth), -ay * (dh / img.naturalHeight), dw, dh);
-      return;
+    const img = frames[index][direction % DIRECTION_COUNT];
+    const dw = SPRITE_SPEC.displayWidth;
+    const dh = SPRITE_SPEC.displayHeight;
+    const ax = dw / 2;
+    const ay = dh / 2;
+    if (!img) {
+      ctx.fillStyle = CAR_MODELS[index].color;
+      ctx.fillRect(-32, -18, 64, 22);
+      return false;
     }
-    ctx.save();
-    ctx.translate(0, -CANVAS_WHEEL_Y);
-    CAR_MODELS[index].draw(ctx, spin || 0);
-    ctx.restore();
+    ctx.drawImage(img, -ax, -ay, dw, dh);
+    return true;
   }
 
   function modelCount() {
     return CAR_MODELS.length;
   }
 
+  if (typeof window !== 'undefined' && window.document) loadDirectionSprites();
+
   return {
     CAR_MODELS,
-    CANVAS_WHEEL_Y,
+    DIRECTION_COUNT,
     SPRITE_SPEC,
-    drawCar,
     modelCount,
-    spriteFileName,
-    spriteBounds,
+    selectDirection,
+    rawDirection,
+    directionFileName,
     hasSprite,
-    boundsFor,
-    useSprites,
+    loadedCounts,
     spritesSettled,
+    drawDirectionSprite,
   };
 });
