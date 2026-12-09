@@ -34,7 +34,7 @@ test('five original toy cars, no beetle', () => {
   assert.equal(modelCount(), 5);
   assert.deepEqual(
     CAR_MODELS.map((car) => car.id),
-    ['delivery', 'pickup', 'formula', 'icecream', 'city']
+    ['box_van', 'toy_pickup', 'formula', 'icecream_truck', 'city_car']
   );
   assert.equal(CAR_MODELS.some((car) => car.id === 'beetle'), false);
 });
@@ -129,6 +129,30 @@ test('click hit area is around the pivot and does not mirror', () => {
   state.angle = Math.PI;
   assert.equal(hitTest(400, 290, state), true);
   assert.equal(hitTest(10, 10, state), false);
+});
+
+test('spiral headings come from the screen tangent and pass through diagonals', () => {
+  const { selectDirection } = require('../src/renderer/cars');
+  const track = createLoopTrack(1280, 720);
+  const state = createState();
+  reset(state, track);
+  const seen = new Set();
+  let prev = null;
+  for (let i = 0; i < 30 * 16; i++) {
+    step(state, track, 1 / 30);
+    const frame = selectDirection(state.angle, prev);
+    if (prev != null) {
+      const jump = Math.min((frame - prev + 32) % 32, (prev - frame + 32) % 32);
+      assert.ok(jump <= 1, `heading jumped ${jump} frames at s=${state.s.toFixed(0)}`);
+    }
+    const path = track.pointAt(state.s);
+    const gap = Math.abs(lerpAngle(state.angle, path.angle, 1) - state.angle);
+    assert.ok(gap < 0.9, 'car heading stays on the screen tangent');
+    seen.add(frame);
+    prev = frame;
+  }
+  const diagonals = [...seen].filter((frame) => frame % 8 !== 0);
+  assert.ok(diagonals.length >= 8, `expected intermediate headings, saw ${[...seen].sort((a, b) => a - b)}`);
 });
 
 test('32 directions match canvas atan2 and hold across a boundary', () => {

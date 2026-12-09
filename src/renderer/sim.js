@@ -68,6 +68,7 @@
   function place(state, p, dt) {
     state.x = p.x;
     state.y = p.y;
+    // p.angle is the screen-space tangent atan2(dy, dx) of the drawn path.
     const targetDepth = p.depth == null ? 1 : p.depth;
     if (dt) {
       const turn = 1 - Math.exp(-16 * dt);

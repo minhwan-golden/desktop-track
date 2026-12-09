@@ -25,10 +25,22 @@
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.DeskTrack = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
-  // On-screen road width. Car sprites are drawn at 64×32 and sit on this line.
+  // Display pixels. 1 Blender unit = 16px. The blue driving surface is 24px;
+  // cream lips sit on both edges and the side wall hangs below the centerline.
   const RAIL_WIDTH = 24;
-  const ROAD_WIDTH = 15;
+  const ROAD_WIDTH = 24;
+  const BUILDING_WIDTH = 56;
   const SAMPLE_SPACING = 3;
+  const DISPLAY_PER_FILE = 0.5;
+  // Roof deck (cream walking surface) inside building_roof.png, file pixels.
+  const ROOF_FILE_H = 208;
+  const ROOF_DECK_FILE_Y = 152;
+  const FLOOR_PERIOD_FILE = 58.003698370345596;
+  const BASE_ORIGIN_FILE_X = 86;
+  const BASE_ORIGIN_FILE_Y = 43.04785314202309;
+  // Side wall 0.45 BU seen at 25° elevation, and 0.18 BU cream lips.
+  const WALL_DROP = 0.45 * Math.cos((25 * Math.PI) / 180) * 16;
+  const LIP_PX = 0.18 * 16;
 
   function clamp(value, min, max) {
     return Math.max(min, Math.min(max, value));
@@ -101,10 +113,13 @@
   function buildLoopPolyline(w, h) {
     const margin = 18;
     const px = clamp(w * 0.4, 200, w - 160);
-    // Low enough that the opening hook can crest above the pillar and still
-    // stay on screen. The pillar itself still runs to this cap, near the top.
-    const top = clamp(h * 0.135, 96, h * 0.22);
-    const bottom = h - RAIL_WIDTH / 2;
+    // The roof deck is where the loop starts. Repeat floor tiles so that
+    // deck lands on this band, then use the deck's real y as the track top.
+    const desiredTop = clamp(h * 0.135, 96, h * 0.22);
+    const stack = buildingStack(h, desiredTop);
+    const top = stack.deckY;
+    // Room under the centerline for the side wall, the lower cream lip, and the 2px shadow.
+    const bottom = h - 26;
     const left = clamp(w * 0.048, margin, px * 0.4);
     const wide = Math.max(64, Math.min(px - left - w * 0.11, w - px - margin, w * 0.18));
     const narrow = Math.max(36, Math.min(wide * 0.28, w * 0.05, 84));
@@ -233,9 +248,28 @@
         narrow,
         railWidth: RAIL_WIDTH,
         roadWidth: ROAD_WIDTH,
-        pillarWidth: clamp(w * 0.015, 18, 28),
+        buildingWidth: BUILDING_WIDTH,
+        floors: stack.floors,
+        pillarWidth: BUILDING_WIDTH,
       },
     };
+  }
+
+  /**
+   * How many floor tiles put the roof deck near desiredTop.
+   * Pieces stack roof + tile×N + base. Display scale is half the file.
+   */
+  function buildingStack(height, desiredTop) {
+    const fixedFile = (ROOF_FILE_H - ROOF_DECK_FILE_Y) + BASE_ORIGIN_FILE_Y;
+    let floors = Math.round(((height - desiredTop) / DISPLAY_PER_FILE - fixedFile) / FLOOR_PERIOD_FILE);
+    if (floors < 4) floors = 4;
+    if (floors > 48) floors = 48;
+    function deckY(n) {
+      return height - (fixedFile + n * FLOOR_PERIOD_FILE) * DISPLAY_PER_FILE;
+    }
+    // Keep the opening hook, which rises above the deck, on screen.
+    while (deckY(floors) < 72 && floors > 4) floors -= 1;
+    return { floors, deckY: deckY(floors) };
   }
 
   function pointAlong(pts, cum, total, close, distance) {
@@ -318,37 +352,40 @@
   }
 
   /**
-   * depth 0 = behind the pillar (smaller, dimmer), 1 = in front.
-   * Raw values follow the weave direction, then a short blur eases the
-   * change so the car scales smoothly instead of popping.
+   * depth 0 = behind the building (smaller, dimmer), 1 = in front.
+   * A segment is behind when its screen-space tangent points left while it
+   * is on the spiral or crossing the roof. The tower body is 56px wide.
+   * Back samples stay below 0.5 so the car is drawn before the building,
+   * including the roof crossing the old cutoff used to leave in front.
    */
-  function assignDepth(samples, layout) {
+  function classifySamples(samples, layout) {
     const n = samples.length;
-    const raw = new Array(n);
+    const half = layout.buildingWidth / 2;
+    const behind = new Array(n);
     for (let i = 0; i < n; i++) {
       const p = samples[i];
-      const next = samples[(i + 1) % n];
-      const dx = next.x - p.x;
-      const weaving = Math.abs(p.x - layout.pillarX) < layout.wide + 40
-        && p.y > layout.top + 16
-        && p.y < layout.bottom - 28;
-      if (!weaving) raw[i] = 1;
-      else if (dx < -0.12) raw[i] = 0;
-      else if (dx > 0.12) raw[i] = 1;
-      else raw[i] = 0.5;
-      const ahead = samples[(i + 1) % n];
-      p.curve = Math.abs(angleDelta(p.angle, ahead.angle));
+      const prev = samples[(i - 1 + n) % n];
+      const dx = p.x - prev.x;
+      const localX = Math.abs(p.x - layout.pillarX);
+      const aboveTaskbar = p.y < layout.bottom - 18;
+      const onSpiral = localX < layout.wide + 30 && aboveTaskbar && p.y > layout.top - 140;
+      const overRoof = localX < half + 48 && p.y < layout.top + 90;
+      behind[i] = dx < -0.04 && (onSpiral || overRoof);
     }
-    const radius = 12;
+    const radius = 6;
     for (let i = 0; i < n; i++) {
       let sum = 0;
       let weight = 0;
       for (let k = -radius; k <= radius; k++) {
         const w = radius + 1 - Math.abs(k);
-        sum += raw[(i + k + n) % n] * w;
+        sum += (behind[(i + k + n) % n] ? 0 : 1) * w;
         weight += w;
       }
-      samples[i].depth = sum / weight;
+      const smoothed = sum / weight;
+      samples[i].depth = behind[i] ? Math.min(smoothed, 0.34) : Math.max(smoothed, 0.66);
+      samples[i].layer = behind[i] ? 'back' : 'front';
+      const ahead = samples[(i + 1) % n];
+      samples[i].curve = Math.abs(angleDelta(samples[i].angle, ahead.angle));
     }
   }
 
@@ -400,7 +437,7 @@
   function createLoopTrack(w, h) {
     const built = buildLoopPolyline(w, h);
     const sampled = resampleClosed(built.points, SAMPLE_SPACING);
-    assignDepth(sampled.samples, built.layout);
+    classifySamples(sampled.samples, built.layout);
     const track = {
       length: sampled.length,
       spacing: sampled.spacing,
@@ -508,15 +545,15 @@
     return track.paths;
   }
 
-  function strokePath(ctx, path, width, color, dash, offsetY) {
+  function strokePath(ctx, path, width, color, offsetX, offsetY) {
     if (!path) return;
     ctx.save();
-    if (offsetY) ctx.translate(0, offsetY);
+    if (offsetX || offsetY) ctx.translate(offsetX || 0, offsetY || 0);
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     ctx.lineWidth = width;
     ctx.strokeStyle = color;
-    ctx.setLineDash(dash || []);
+    ctx.setLineDash([]);
     ctx.stroke(path);
     ctx.restore();
   }
@@ -526,99 +563,90 @@
   const CREAM = '#F6EEDC';
   const NAVY = '#1B2A4A';
 
+  /**
+   * 2D stand-in for the 25° rail section:
+   * shadow 2px down-right at 18% navy, side wall shifted down,
+   * blue top, cream lips on both edges, 1px navy outline.
+   * The blue surface is ROAD_WIDTH (24px) and stays on the centerline.
+   */
   function paintRoad(ctx, path, recessed) {
-    const scale = recessed ? 0.88 : 1;
+    const top = ROAD_WIDTH;
+    const full = top + LIP_PX * 2;
     ctx.save();
     ctx.globalAlpha = recessed ? 0.9 : 1;
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
-    strokePath(ctx, path, 30 * scale, 'rgba(27,42,74,0.18)', null, 7);
-    strokePath(ctx, path, 26 * scale, CREAM, null, 5);
-    strokePath(ctx, path, 22 * scale, TOY_BLUE_DARK, null, 4);
-    strokePath(ctx, path, 18 * scale, '#ffffff', null, 0);
-    strokePath(ctx, path, 14 * scale, recessed ? '#1F57A0' : TOY_BLUE, null, 0);
-    strokePath(ctx, path, 1.7, CREAM, [9, 11], 0);
+    strokePath(ctx, path, full + 2, 'rgba(27,42,74,0.18)', 2, 2);
+    strokePath(ctx, path, full + 2, NAVY, 0, WALL_DROP);
+    strokePath(ctx, path, full, TOY_BLUE_DARK, 0, WALL_DROP);
+    strokePath(ctx, path, full + 2, NAVY, 0, 0);
+    strokePath(ctx, path, full, CREAM, 0, 0);
+    strokePath(ctx, path, top, TOY_BLUE, 0, 0);
     ctx.restore();
   }
 
-  function roundRectPath(ctx, x, y, w, h, r) {
-    const rr = Math.max(0, Math.min(r, w / 2, h / 2));
-    ctx.beginPath();
-    ctx.moveTo(x + rr, y);
-    ctx.arcTo(x + w, y, x + w, y + h, rr);
-    ctx.arcTo(x + w, y + h, x, y + h, rr);
-    ctx.arcTo(x, y + h, x, y, rr);
-    ctx.arcTo(x, y, x + w, y, rr);
-    ctx.closePath();
+  const buildingImages = { roof: null, floor: null, base: null };
+  let buildingExpected = 0;
+  let buildingFinished = 0;
+
+  function loadBuilding() {
+    if (typeof Image === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.has('nobuilding')) return;
+    const files = {
+      roof: 'building_roof.png',
+      floor: 'building_floor_tile.png',
+      base: 'building_base.png',
+    };
+    buildingExpected = 3;
+    Object.keys(files).forEach((key) => {
+      const img = new Image();
+      img.onload = () => {
+        buildingImages[key] = img;
+        buildingFinished += 1;
+      };
+      img.onerror = () => {
+        buildingFinished += 1;
+      };
+      img.src = '../../assets/building/' + files[key];
+    });
   }
 
-  function drawPillar(ctx, track) {
+  function buildingReady() {
+    return Boolean(buildingImages.roof && buildingImages.floor && buildingImages.base);
+  }
+
+  function buildingSettled() {
+    return buildingExpected === 0 || buildingFinished >= buildingExpected;
+  }
+
+  function drawBuilding(ctx, track) {
     const layout = track.layout;
-    const x = layout.pillarX;
-    const base = layout.height;
-    const roof = Math.max(18, layout.top - 46);
-    const width = Math.max(46, Math.min(68, layout.width * 0.042));
-    const left = x - width / 2;
-    const bodyTop = roof + 22;
-    const bodyH = Math.max(40, base - bodyTop);
-    ctx.save();
-    ctx.fillStyle = 'rgba(27,42,74,0.16)';
-    roundRectPath(ctx, left + 6, bodyTop + 8, width, bodyH, 6);
-    ctx.fill();
-
-    ctx.fillStyle = '#F6EEDC';
-    ctx.strokeStyle = '#1B2A4A';
-    ctx.lineWidth = 2;
-    roundRectPath(ctx, left, bodyTop, width, bodyH, 5);
-    ctx.fill();
-    ctx.stroke();
-
-    const cols = 3;
-    const rows = Math.max(4, Math.floor(bodyH / 22));
-    const gw = width - 16;
-    const gh = bodyH - 18;
-    for (let row = 0; row < rows; row++) {
-      for (let col = 0; col < cols; col++) {
-        const wx = left + 8 + (col * gw) / cols;
-        const wy = bodyTop + 10 + (row * gh) / rows;
-        ctx.fillStyle = (row + col) % 4 === 0 ? '#F6EEDC' : '#8FB4D6';
-        ctx.fillRect(wx, wy, gw / cols - 4, Math.min(10, gh / rows - 4));
-        ctx.strokeStyle = '#1B2A4A';
-        ctx.lineWidth = 1;
-        ctx.strokeRect(wx, wy, gw / cols - 4, Math.min(10, gh / rows - 4));
-      }
+    const scale = DISPLAY_PER_FILE;
+    const left = layout.pillarX - BASE_ORIGIN_FILE_X * scale;
+    const groundY = layout.height;
+    const baseTop = groundY - BASE_ORIGIN_FILE_Y * scale;
+    if (!buildingReady()) {
+      const w = layout.buildingWidth;
+      ctx.fillStyle = '#F6EEDC';
+      ctx.strokeStyle = NAVY;
+      ctx.lineWidth = 2;
+      ctx.fillRect(layout.pillarX - w / 2, layout.top, w, Math.max(8, groundY - layout.top));
+      ctx.strokeRect(layout.pillarX - w / 2, layout.top, w, Math.max(8, groundY - layout.top));
+      return;
     }
-
-    ctx.restore();
-  }
-
-  function drawTank(ctx, track) {
-    const layout = track.layout;
-    const x = layout.pillarX;
-    const width = Math.max(46, Math.min(68, layout.width * 0.042));
-    const roof = Math.max(18, layout.top - 46);
-    const tankW = width * 0.5;
-    const tankH = 20;
-    const tankY = roof;
-    ctx.save();
-    ctx.fillStyle = '#E8453C';
-    ctx.strokeStyle = '#1B2A4A';
-    ctx.lineWidth = 2;
-    roundRectPath(ctx, x - tankW / 2, tankY, tankW, tankH, 3);
-    ctx.fill();
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.ellipse(x, tankY, tankW / 2, 5, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(x, roof - 14);
-    ctx.lineTo(x, tankY);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(x, roof - 14, 2.2, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
+    const roof = buildingImages.roof;
+    const tile = buildingImages.floor;
+    const base = buildingImages.base;
+    const n = layout.floors;
+    const tileH = FLOOR_PERIOD_FILE * scale;
+    const roofH = roof.height * scale;
+    const roofTop = baseTop - n * tileH - roofH;
+    ctx.drawImage(roof, left, roofTop, roof.width * scale, roofH);
+    for (let i = 0; i < n; i++) {
+      ctx.drawImage(tile, left, baseTop - (i + 1) * tileH, tile.width * scale, tileH);
+    }
+    ctx.drawImage(base, left, baseTop, base.width * scale, base.height * scale);
   }
 
   function drawTrack(ctx, track, phase) {
@@ -627,16 +655,9 @@
     const drawBack = !phase || phase === 'back';
     const drawPost = !phase || phase === 'pillar';
     const drawFront = !phase || phase === 'front';
-    if (drawBack) {
-      strokePath(ctx, paths.all, RAIL_WIDTH + 2, 'rgba(25, 35, 55, 0.16)', null, 4);
-      paintRoad(ctx, paths.back, true);
-    }
-    if (drawPost) drawPillar(ctx, track);
-    if (drawFront) {
-      strokePath(ctx, paths.front, RAIL_WIDTH + 1, 'rgba(25, 35, 55, 0.10)', null, 3);
-      paintRoad(ctx, paths.front, false);
-      if (!phase || phase === 'front') drawTank(ctx, track);
-    }
+    if (drawBack) paintRoad(ctx, paths.back, true);
+    if (drawPost) drawBuilding(ctx, track);
+    if (drawFront) paintRoad(ctx, paths.front, false);
   }
 
   function toSVG(track) {
@@ -659,14 +680,19 @@
     ].join('');
   }
 
+  if (typeof window !== 'undefined' && window.document) loadBuilding();
+
   return {
     RAIL_WIDTH,
     ROAD_WIDTH,
+    BUILDING_WIDTH,
     SAMPLE_SPACING,
     createLoopTrack,
     drawTrack,
     toSVG,
     maxCornerDegrees,
     layerRuns,
+    buildingReady,
+    buildingSettled,
   };
 });
