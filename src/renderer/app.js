@@ -14,6 +14,7 @@
 
   const params = new URLSearchParams(location.search);
   const preview = params.has('preview');
+  const backdrop = params.get('bg') === 'dark' ? 'dark' : 'bright';
   const canvas = document.getElementById('stage');
   const ctx = canvas.getContext('2d');
 
@@ -93,6 +94,20 @@
   }
 
   function drawWallpaper(w, h) {
+    if (backdrop === 'dark') {
+      const wall = ctx.createLinearGradient(0, 0, w * 0.2, h);
+      wall.addColorStop(0, '#243044');
+      wall.addColorStop(0.5, '#1a2333');
+      wall.addColorStop(1, '#10151d');
+      ctx.fillStyle = wall;
+      ctx.fillRect(0, 0, w, h);
+      const lamp = ctx.createRadialGradient(w * 0.18, h * 0.28, 10, w * 0.18, h * 0.28, w * 0.42);
+      lamp.addColorStop(0, 'rgba(90, 110, 140, 0.28)');
+      lamp.addColorStop(1, 'rgba(90, 110, 140, 0)');
+      ctx.fillStyle = lamp;
+      ctx.fillRect(0, 0, w, h);
+      return;
+    }
     const sky = ctx.createLinearGradient(0, 0, 0, h);
     sky.addColorStop(0, '#8ebad8');
     sky.addColorStop(0.55, '#d5e6c8');
@@ -258,6 +273,11 @@
         angle: state.angle,
         depth: state.depth,
         speed: state.speed,
+        frame: state.frameHold,
+        pillarX: track.layout.pillarX,
+        buildingWidth: track.layout.buildingWidth,
+        top: track.layout.top,
+        roadWidth: track.layout.roadWidth,
         width: cssSize().w,
         height: cssSize().h,
         models: carApi.CAR_MODELS.map((m) => m.name),
@@ -266,9 +286,13 @@
     },
     spriteStatus() {
       return {
-        settled: carApi.spritesSettled(),
+        settled: carApi.spritesSettled() && trackApi.buildingSettled(),
         using: carApi.loadedCounts(),
+        building: trackApi.buildingReady(),
       };
+    },
+    redraw() {
+      paint();
     },
     advance(dt) {
       if (!track) return 0;

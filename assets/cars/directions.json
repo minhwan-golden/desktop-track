@@ -3,19 +3,17 @@
   "stepDegrees": 11.25,
   "fileSize": 256,
   "displaySize": 128,
-  "pivot": [
-    128,
-    128
-  ],
+  "pivot": [128, 128],
   "d00": "nose +x, screen right",
   "order": "clockwise on screen, same as canvas atan2",
   "elevationDeg": 25.0,
   "cameraEulerXDeg": 65.0,
+  "units": "1 BU = 16 display px = 32 file px = 64 render px",
   "cars": [
-    "delivery",
-    "pickup",
+    "box_van",
+    "toy_pickup",
     "formula",
-    "icecream",
-    "city"
+    "icecream_truck",
+    "city_car"
   ]
 }

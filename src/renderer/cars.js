@@ -1,8 +1,8 @@
 'use strict';
 
 /**
- * Five toy cars, drawn facing +x with the roof toward -y (screen up before
- * the world rotation is applied). No images are fetched at runtime.
+ * Five toy cars. Each frame is a pre-rendered PNG; nothing is drawn by hand
+ * once the sprites have loaded.
  */
 (function (root, factory) {
   const api = factory();
@@ -313,13 +313,12 @@
     ctx.fillRect(42, 6, 6, 3);
   }
 
-  // Original toy shapes. Beetle is gone. Final art replaces the PNGs in place.
   const CAR_MODELS = [
-    { id: 'delivery', name: 'Delivery van', color: '#2F7BD6' },
-    { id: 'pickup', name: 'Pickup', color: '#E8453C' },
-    { id: 'formula', name: 'Formula', color: '#E8453C' },
-    { id: 'icecream', name: 'Ice cream truck', color: '#F6EEDC' },
-    { id: 'city', name: 'City car', color: '#F5B82E' },
+    { id: 'box_van', name: 'Box van', color: '#2F7BD6' },
+    { id: 'toy_pickup', name: 'Toy pickup', color: '#E8453C' },
+    { id: 'formula', name: 'Formula', color: '#F5B82E' },
+    { id: 'icecream_truck', name: 'Ice cream truck', color: '#F6EEDC' },
+    { id: 'city_car', name: 'City car', color: '#2F7BD6' },
   ];
 
   // Must match tools/render/config.json. d00 faces screen +x; index increases

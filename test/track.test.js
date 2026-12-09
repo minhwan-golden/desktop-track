@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { createLoopTrack, maxCornerDegrees } = require('../src/renderer/track');
+const { createLoopTrack, maxCornerDegrees, ROAD_WIDTH, BUILDING_WIDTH } = require('../src/renderer/track');
 
 const SIZES = [
   [1280, 720],
@@ -35,7 +35,7 @@ for (const [w, h] of SIZES) {
   test(`desktop loop fits a ${w}x${h} work area`, () => {
     const track = createLoopTrack(w, h);
     const { pillarX, top, bottom, floorStart, railWidth } = track.layout;
-    assert.equal(bottom, h - railWidth / 2);
+    assert.equal(bottom, h - 26);
     assert.ok(track.length > w, 'loop should be longer than the width');
     assert.equal(track.samples.length > 50, true);
 
@@ -96,10 +96,26 @@ for (const [w, h] of SIZES) {
     assert.ok(back.length > 20, 'leftward weaves should pass behind the pillar');
     for (const p of back) {
       assert.ok(Math.abs(p.x - pillarX) < track.layout.wide + 50, 'back layer should stay on the pillar weave');
-      assert.ok(p.y < bottom - 8 && p.y > top - 2);
+      assert.ok(p.y < bottom - 8 && p.y > 4, 'back layer stays on the spiral and the roof hook');
     }
     assert.ok(track.runs.front.length > 0);
     assert.ok(track.runs.back.length > 0);
+
+    assert.equal(track.layout.roadWidth, 24);
+    assert.equal(track.layout.buildingWidth, 56);
+    assert.equal(ROAD_WIDTH, 24);
+    assert.equal(BUILDING_WIDTH, 56);
+
+    const roofBehind = track.samples.filter((p) => p.layer === 'back' && p.y < top + 30);
+    assert.ok(roofBehind.length > 4, 'the leftward roof crossing is behind the building');
+    for (const p of track.samples) {
+      if (p.layer === 'back') assert.ok(p.depth < 0.5, 'back samples stay behind');
+      else assert.ok(p.depth > 0.5, 'front samples stay in front');
+    }
+    const occluded = track.samples.filter((p) => {
+      return p.layer === 'back' && Math.abs(p.x - pillarX) < track.layout.buildingWidth / 2;
+    });
+    assert.ok(occluded.length > 6, 'back centerline crosses the 56px tower');
   });
 }
 

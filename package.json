@@ -1,6 +1,6 @@
 {
   "name": "desktop-track",
-  "version": "0.2.0-proto",
+  "version": "0.2.1-proto",
   "private": true,
   "description": "A toy car that drives a looping track over the Windows desktop.",
   "main": "src/main.js",

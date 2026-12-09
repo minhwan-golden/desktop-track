@@ -1,6 +1,6 @@
 # Desktop Track
 
-A small always-on-top toy car for the Windows desktop. A blue plastic track loops over the work area: it leaves the top of a thin pillar, hooks right, sweeps down the left side of the screen, runs back just above the taskbar, and zigzags up the pillar. The window is transparent and click-through except on the car, so the desktop stays usable.
+A small always-on-top toy car for the Windows desktop. A blue plastic track loops over the work area: it leaves the roof of a cream tower, hooks right, sweeps down the left side of the screen, runs back just above the taskbar, and spirals up the tower. The window is transparent and click-through except on the car, so the desktop stays usable.
 
 ![Track and car](docs/screenshots/track.png)
 
@@ -15,7 +15,7 @@ npm start
 
 기본 모니터의 작업 영역(작업 표시줄 위)에 트랙이 붙습니다. 자동차 위만 마우스가 닿고, 나머지 화면은 클릭이 그대로 통과합니다.
 
-- 차를 짧게 클릭하면 다음 모델로 바뀝니다 (레이스카, 택시, 픽업, 경찰차, 비틀).
+- 차를 짧게 클릭하면 다음 모델로 바뀝니다 (박스 밴, 토이 픽업, 포뮬러, 아이스크림 트럭, 시티카).
 - 끌어다 트랙에서 약 40px 안에 놓으면 그 지점부터 다시 달리고, 더 멀리 놓으면 그 자리에 주차됩니다.
 - 트레이 메뉴: Reset car, Change car, Quit.
 - 개발 모드(`npm start`)에서는 Ctrl+Shift+Q 로도 종료됩니다.
@@ -27,7 +27,7 @@ npm install
 npm run build
 ```
 
-결과: `dist/DesktopTrack-0.1.0-portable.exe`
+결과: `dist/DesktopTrack-<version>-portable.exe`
 
 ## Run in development
 
@@ -43,37 +43,36 @@ Quit from the tray icon. An unpackaged run also quits with Ctrl+Shift+Q.
 ## Controls
 
 - Drag the car. Releasing within about 40px of the track eases it onto the nearest point (about a quarter of a second) and it keeps driving. Drop it farther away and it stays parked until you drag it back or choose **Reset car**.
-- The car turns with the track instead of snapping, speeds up downhill, and slows uphill without stopping. Where the spiral passes behind the pillar the car is drawn behind it, a little smaller and dimmer, then returns to full size in front.
+- The car turns with the track instead of snapping, speeds up downhill, and slows uphill without stopping. Where the spiral passes behind the tower the car is drawn behind it, a little smaller and dimmer, then returns to full size in front.
 - A short click (movement under 5px and under about 350ms) cycles the car. A longer press that does not move does nothing.
-- Models, in order: race car, taxi, pickup, police car, beetle. They are drawn on the canvas. Nothing is downloaded when the app runs.
+- Models, in order: box van, toy pickup, formula, ice cream truck, city car. They are pre-rendered sprites. Nothing is downloaded when the app runs.
 - The car speeds up a little on downhill stretches and slows a little going up.
 - Tray menu: **Reset car**, **Change car**, **Quit**.
 
 ## Car sprites
 
-v0.2 uses pre-rendered direction sprites. The five toy shapes are delivery van, pickup, formula, ice cream truck, and flat-roof city car. Drop-in replacements keep the same file names.
+v0.2.1 uses the designer's pre-rendered direction sprites and the stacked tower (`assets/building/`). The road's blue top is 24px wide (`#2F7BD6`), with a `#1F57A0` side wall, `#F6EEDC` lips, and a 1px `#1B2A4A` outline.
 
 | | |
 | --- | --- |
 | Path | `assets/cars/<carId>/<carId>_d00.png` … `_d31.png` |
-| Cars | `delivery`, `pickup`, `formula`, `icecream`, `city` |
+| Cars | `box_van`, `toy_pickup`, `formula`, `icecream_truck`, `city_car` |
 | File | 256×256 transparent PNG (rendered at 512 then Lanczos) |
 | On screen | 128×128, car body about 64px long. No runtime rotation or flip. |
 | Pivot | wheel ground-contact center at pixel **(128, 128)** in every frame |
 | Order | `d00` nose to screen +x. Index increases clockwise, same as `atan2` (`d08` down, `d16` left, `d24` up). |
 | Frame | `i = ((Math.round(angle / (2π/32)) % 32) + 32) % 32`, with a small hysteresis so a curve does not flicker on a boundary |
 
-Re-render the temporary placeholders (Blender 4, headless):
+The Blender pipeline follows `tools/render/scripts/dt_common.py` (1 BU = 16 display px = 32 file px = 64 render px, orthographic camera X rotation 65°, car ids above). Re-render with:
 
 ```bash
 npm run render:sprites
+python3 tools/render/scripts/post.py cars
 ```
 
-That runs `blender -b -P tools/render/render_sprites.py`. The single knob is `directions` in `tools/render/config.json` (32). To swap in a designer model, drop `tools/render/models/<carId>.glb` or `.blend` and re-run; `CAR_MODEL=/path/to/car.glb` overrides every car. The app only cares about the PNG names above, so final art can replace the files with no code change.
+`npm run render:sprites` runs `blender -b -P tools/render/render_sprites.py`, which calls `tools/render/scripts/render_cars.py`. Models live in `tools/render/models/cars/<carId>.blend`. Copy the post-processed PNGs into `assets/cars/`.
 
-If OpenGL fails in a headless session, run `xvfb-run -a npm run render:sprites`.
-
-![Race car, taxi, pickup, police car, and beetle](docs/screenshots/car_models.png)
+![Box van, toy pickup, formula, ice cream truck, and city car](docs/screenshots/car_models.png)
 
 ## Build a portable Windows exe
 

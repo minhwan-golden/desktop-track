@@ -1,0 +1,18 @@
+{
+ "file_px_per_bu": 32,
+ "display_px_per_bu": 16,
+ "image_width": 172,
+ "tower_width_display_px": 56.0,
+ "floor_tile_height_file_px": 58,
+ "floor_period_exact_file_px": 58.003698370345596,
+ "full_origin_px": [
+  86.0,
+  889.0478531420231
+ ],
+ "base_origin_px": [
+  86.0,
+  43.04785314202309
+ ],
+ "stack": "roof, floor_tile x N, base (N=11 reproduces building_full.png)",
+ "note": "origin = base centre on ground; place base_origin_px on the taskbar top at pillarX"
+}
