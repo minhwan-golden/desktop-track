@@ -88,6 +88,10 @@ for (const [w, h] of SIZES) {
     const swings = weaveExtrema(track);
     assert.ok(swings >= 3 && swings <= 6, `expected about 4 pillar swings, found ${swings}`);
 
+    const depths = track.samples.map((p) => p.depth);
+    assert.ok(Math.min(...depths) < 0.2, 'weave should pass behind the pillar');
+    assert.ok(Math.max(...depths) > 0.9, 'track should also run in front of the pillar');
+
     const back = track.samples.filter((p) => p.layer === 'back');
     assert.ok(back.length > 20, 'leftward weaves should pass behind the pillar');
     for (const p of back) {

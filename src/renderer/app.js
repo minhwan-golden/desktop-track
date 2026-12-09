@@ -113,21 +113,31 @@
   }
 
   function paintCar() {
-    const flip = Math.cos(state.angle) < 0;
+    sim.updateFacing(state);
+    const depth = state.depth == null ? 1 : state.depth;
+    const depthScale = 0.87 + 0.13 * depth;
+    const squash = state.squash || 0;
+    const bob = Math.sin((state.spin || 0) * 2) * 0.75;
+    const hop = (state.bump || 0) + squash * 1.6;
+    const flip = state.facing < 0;
+
     ctx.save();
     ctx.translate(state.x, state.y + 2);
-    ctx.scale(1, 0.42);
+    ctx.scale(depthScale, depthScale * 0.42);
     ctx.beginPath();
-    ctx.arc(0, 0, 30, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(30, 24, 18, 0.16)';
+    ctx.arc(0, 0, 26, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(30, 24, 18, ' + (0.1 + 0.08 * depth) + ')';
     ctx.fill();
     ctx.restore();
 
     ctx.save();
+    ctx.globalAlpha = 0.8 + 0.2 * depth;
     ctx.translate(state.x, state.y);
     ctx.rotate(state.angle);
     if (flip) ctx.scale(1, -1);
-    carApi.drawCar(ctx, state.model, flip ? -state.spin : state.spin);
+    ctx.translate(0, -(bob + hop));
+    ctx.scale(depthScale * (1 + squash * 0.12), depthScale * (1 - squash * 0.16));
+    carApi.drawCar(ctx, state.model, flip ? -(state.spin || 0) : state.spin);
     ctx.restore();
   }
 
@@ -136,8 +146,12 @@
     const { w, h } = cssSize();
     ctx.clearRect(0, 0, w, h);
     if (preview) drawWallpaper(w, h);
-    trackApi.drawTrack(ctx, track);
-    paintCar();
+    const behind = (state.depth == null ? 1 : state.depth) < 0.5;
+    trackApi.drawTrack(ctx, track, 'back');
+    if (behind) paintCar();
+    trackApi.drawTrack(ctx, track, 'pillar');
+    trackApi.drawTrack(ctx, track, 'front');
+    if (!behind) paintCar();
   }
 
   function frame(now) {
@@ -182,13 +196,18 @@
     if (moved > gesture.moved) gesture.moved = moved;
     if (gesture.moved >= sim.CLICK_MAX_MOVE) {
       gesture.dragging = true;
+      state.settling = null;
+      state.driving = false;
       const dx = p.x - state.x;
       const dy = p.y - state.y;
-      if (Math.hypot(dx, dy) > 0.4) state.angle = Math.atan2(dy, dx);
-      state.spin += Math.hypot(dx, dy) / 9;
+      if (Math.hypot(dx, dy) > 0.4) {
+        state.angle = sim.lerpAngle(state.angle || 0, Math.atan2(dy, dx), 0.45);
+        sim.updateFacing(state);
+      }
+      state.spin = (state.spin || 0) + Math.hypot(dx, dy) / 9;
       state.x = p.x;
       state.y = p.y;
-      state.driving = false;
+      state.depth = 1;
       document.body.classList.add('grabbing');
     }
   });
@@ -265,11 +284,22 @@
         s: state.s,
         model: state.model,
         driving: state.driving,
+        settling: Boolean(state.settling),
         x: state.x,
         y: state.y,
+        angle: state.angle,
+        depth: state.depth,
+        speed: state.speed,
         width: cssSize().w,
         height: cssSize().h,
         models: carApi.CAR_MODELS.map((m) => m.name),
+        sprites: carApi.CAR_MODELS.map((_car, index) => carApi.hasSprite(index)),
+      };
+    },
+    spriteStatus() {
+      return {
+        settled: carApi.spritesSettled(),
+        using: carApi.CAR_MODELS.map((_car, index) => carApi.hasSprite(index)),
       };
     },
     advance(dt) {
@@ -291,12 +321,58 @@
       return carApi.CAR_MODELS[state.model].name;
     },
     parkAt(x, y) {
-      sim.dropAt(state, track, x, y);
+      const result = sim.dropAt(state, track, x, y);
       paint();
-      return { driving: state.driving, x: state.x, y: state.y };
+      return { result, driving: state.driving, settling: Boolean(state.settling), x: state.x, y: state.y };
+    },
+    poseForShot() {
+      if (!track) return null;
+      let best = track.samples[0];
+      let score = Infinity;
+      const wantX = track.layout.pillarX * 0.62;
+      for (let i = 0; i < track.samples.length; i++) {
+        const p = track.samples[i];
+        if (Math.abs(p.y - track.layout.bottom) > 3) continue;
+        const d = Math.abs(p.x - wantX);
+        if (d < score) {
+          score = d;
+          best = p;
+        }
+      }
+      state.s = best.s;
+      sim.sync(state, track);
+      paint();
+      return { x: state.x, y: state.y, s: state.s };
+    },
+    weaveFraction() {
+      if (!track) return 0.5;
+      const samples = track.samples;
+      for (let i = 16; i < samples.length; i++) {
+        if (samples[i].depth < 0.28 && samples[i - 10].depth > 0.72) {
+          return samples[Math.max(0, i - 18)].s / track.length;
+        }
+      }
+      return 0.62;
     },
     modelCard(index) {
       return renderModelCard(index);
+    },
+    showCard(index) {
+      const { w, h } = cssSize();
+      const spec = carApi.CAR_MODELS[index % carApi.modelCount()];
+      ctx.setTransform(window.devicePixelRatio || 1, 0, 0, window.devicePixelRatio || 1, 0, 0);
+      ctx.fillStyle = '#f4f0e6';
+      ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = '#263238';
+      ctx.font = '600 28px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(spec.name, w / 2, h / 2 - 120);
+      ctx.save();
+      ctx.translate(w / 2, h / 2 + 36);
+      ctx.scale(3.1, 3.1);
+      carApi.drawCar(ctx, index, 0.4);
+      ctx.restore();
     },
     freeze(value) {
       frozen = Boolean(value);

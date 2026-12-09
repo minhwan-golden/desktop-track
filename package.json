@@ -1,6 +1,6 @@
 {
   "name": "desktop-track",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "A toy car that drives a looping track over the Windows desktop.",
   "main": "src/main.js",
@@ -28,8 +28,7 @@
     "asar": true,
     "npmRebuild": false,
     "directories": {
-      "output": "dist",
-      "buildResources": "assets"
+      "output": "dist"
     },
     "files": [
       "src/**/*",

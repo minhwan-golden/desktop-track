@@ -42,7 +42,8 @@ Quit from the tray icon. An unpackaged run also quits with Ctrl+Shift+Q.
 
 ## Controls
 
-- Drag the car. Releasing within about 40px of the track snaps to the nearest point and it keeps driving. Drop it farther away and it stays parked until you drag it back or choose **Reset car**.
+- Drag the car. Releasing within about 40px of the track eases it onto the nearest point (about a quarter of a second) and it keeps driving. Drop it farther away and it stays parked until you drag it back or choose **Reset car**.
+- The car turns with the track instead of snapping, speeds up downhill, and slows uphill without stopping. Where the spiral passes behind the pillar the car is drawn behind it, a little smaller and dimmer, then returns to full size in front.
 - A short click (movement under 5px and under about 350ms) cycles the car. A longer press that does not move does nothing.
 - Models, in order: race car, taxi, pickup, police car, beetle. They are drawn on the canvas. Nothing is downloaded when the app runs.
 - The car speeds up a little on downhill stretches and slows a little going up.
@@ -50,7 +51,7 @@ Quit from the tray icon. An unpackaged run also quits with Ctrl+Shift+Q.
 
 ## Car sprites
 
-Built-in canvas cars are the fallback. To replace one, add a transparent PNG. A missing file keeps that canvas car.
+The five cars ship as transparent PNGs. The canvas drawings are only the fallback if a file is missing.
 
 | | |
 | --- | --- |

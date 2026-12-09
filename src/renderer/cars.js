@@ -350,6 +350,8 @@
   ];
 
   const loaded = [null, null, null, null, null];
+  let spriteExpected = 0;
+  let spriteFinished = 0;
 
   function spriteFileName(index) {
     return 'car-' + (index + 1) + '.png';
@@ -375,16 +377,26 @@
     return loaded[index] ? spriteBounds() : CANVAS_BOUNDS[index];
   }
 
+  function spritesSettled() {
+    return spriteFinished >= spriteExpected;
+  }
+
   function useSprites(urls) {
     if (typeof Image === 'undefined' || !urls) return;
     urls.forEach((url, index) => {
       if (!url || index >= CAR_MODELS.length) return;
+      spriteExpected += 1;
       const img = new Image();
+      const finish = () => {
+        spriteFinished += 1;
+      };
       img.onload = () => {
         if (img.naturalWidth > 0 && img.naturalHeight > 0) loaded[index] = img;
+        finish();
       };
       img.onerror = () => {
         loaded[index] = null;
+        finish();
       };
       img.src = url;
     });
@@ -422,5 +434,6 @@
     hasSprite,
     boundsFor,
     useSprites,
+    spritesSettled,
   };
 });

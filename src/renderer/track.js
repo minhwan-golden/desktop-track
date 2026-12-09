@@ -310,6 +310,48 @@
     return { samples, length: total, spacing: step };
   }
 
+  function angleDelta(a, b) {
+    let d = b - a;
+    while (d > Math.PI) d -= Math.PI * 2;
+    while (d < -Math.PI) d += Math.PI * 2;
+    return d;
+  }
+
+  /**
+   * depth 0 = behind the pillar (smaller, dimmer), 1 = in front.
+   * Raw values follow the weave direction, then a short blur eases the
+   * change so the car scales smoothly instead of popping.
+   */
+  function assignDepth(samples, layout) {
+    const n = samples.length;
+    const raw = new Array(n);
+    for (let i = 0; i < n; i++) {
+      const p = samples[i];
+      const next = samples[(i + 1) % n];
+      const dx = next.x - p.x;
+      const weaving = Math.abs(p.x - layout.pillarX) < layout.wide + 40
+        && p.y > layout.top + 16
+        && p.y < layout.bottom - 28;
+      if (!weaving) raw[i] = 1;
+      else if (dx < -0.12) raw[i] = 0;
+      else if (dx > 0.12) raw[i] = 1;
+      else raw[i] = 0.5;
+      const ahead = samples[(i + 1) % n];
+      p.curve = Math.abs(angleDelta(p.angle, ahead.angle));
+    }
+    const radius = 12;
+    for (let i = 0; i < n; i++) {
+      let sum = 0;
+      let weight = 0;
+      for (let k = -radius; k <= radius; k++) {
+        const w = radius + 1 - Math.abs(k);
+        sum += raw[(i + k + n) % n] * w;
+        weight += w;
+      }
+      samples[i].depth = sum / weight;
+    }
+  }
+
   function layerRuns(samples, layer) {
     const n = samples.length;
     if (!n) return [];
@@ -358,6 +400,7 @@
   function createLoopTrack(w, h) {
     const built = buildLoopPolyline(w, h);
     const sampled = resampleClosed(built.points, SAMPLE_SPACING);
+    assignDepth(sampled.samples, built.layout);
     const track = {
       length: sampled.length,
       spacing: sampled.spacing,
@@ -384,6 +427,8 @@
         x: a.x + (b.x - a.x) * t,
         y: a.y + (b.y - a.y) * t,
         angle: lerpAngle(a.angle, b.angle, t),
+        depth: (a.depth == null ? 1 : a.depth) + ((b.depth == null ? 1 : b.depth) - (a.depth == null ? 1 : a.depth)) * t,
+        curve: (a.curve || 0) + ((b.curve || 0) - (a.curve || 0)) * t,
         s,
         layer: t < 0.5 ? a.layer : b.layer,
       };
@@ -477,10 +522,15 @@
   }
 
   function paintRoad(ctx, path, recessed) {
-    strokePath(ctx, path, RAIL_WIDTH, recessed ? '#0a326e' : '#0d47a1');
-    strokePath(ctx, path, ROAD_WIDTH, recessed ? '#1565c0' : '#1e88e5');
-    strokePath(ctx, path, 4, recessed ? 'rgba(255,255,255,0.16)' : 'rgba(255,255,255,0.38)');
+    const scale = recessed ? 0.88 : 1;
+    const dim = recessed ? 0.9 : 1;
+    ctx.save();
+    ctx.globalAlpha = dim;
+    strokePath(ctx, path, RAIL_WIDTH * scale, recessed ? '#0a326e' : '#0d47a1');
+    strokePath(ctx, path, ROAD_WIDTH * scale, recessed ? '#1565c0' : '#1e88e5');
+    strokePath(ctx, path, 4 * scale, recessed ? 'rgba(255,255,255,0.14)' : 'rgba(255,255,255,0.38)');
     strokePath(ctx, path, 2.2, 'rgba(255,255,255,0.94)', [12, 16]);
+    ctx.restore();
   }
 
   function roundRectPath(ctx, x, y, w, h, r) {
@@ -534,14 +584,21 @@
     ctx.restore();
   }
 
-  function drawTrack(ctx, track) {
+  function drawTrack(ctx, track, phase) {
     const paths = ensurePaths(track);
     if (!paths) return;
-    strokePath(ctx, paths.all, RAIL_WIDTH + 2, 'rgba(25, 35, 55, 0.16)', null, 4);
-    paintRoad(ctx, paths.back, true);
-    drawPillar(ctx, track);
-    strokePath(ctx, paths.front, RAIL_WIDTH + 1, 'rgba(25, 35, 55, 0.10)', null, 3);
-    paintRoad(ctx, paths.front, false);
+    const drawBack = !phase || phase === 'back';
+    const drawPost = !phase || phase === 'pillar';
+    const drawFront = !phase || phase === 'front';
+    if (drawBack) {
+      strokePath(ctx, paths.all, RAIL_WIDTH + 2, 'rgba(25, 35, 55, 0.16)', null, 4);
+      paintRoad(ctx, paths.back, true);
+    }
+    if (drawPost) drawPillar(ctx, track);
+    if (drawFront) {
+      strokePath(ctx, paths.front, RAIL_WIDTH + 1, 'rgba(25, 35, 55, 0.10)', null, 3);
+      paintRoad(ctx, paths.front, false);
+    }
   }
 
   function toSVG(track) {

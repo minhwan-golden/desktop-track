@@ -2,6 +2,8 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('fs');
+const path = require('path');
 const { createLoopTrack } = require('../src/renderer/track');
 const {
   createState,
@@ -12,9 +14,12 @@ const {
   classifyRelease,
   hitTest,
   speedFactor,
+  lerpAngle,
   SNAP_DISTANCE,
   CLICK_MAX_MOVE,
   CLICK_MAX_MS,
+  MIN_SPEED,
+  MAX_SPEED,
 } = require('../src/renderer/sim');
 const { CAR_MODELS, modelCount, SPRITE_SPEC, spriteFileName, boundsFor, spriteBounds } = require('../src/renderer/cars');
 
@@ -43,10 +48,21 @@ test('drop near the track snaps, drop away parks', () => {
   const on = track.pointAt(track.length * 0.33);
   const nx = Math.sin(on.angle);
   const ny = -Math.cos(on.angle);
-  const near = dropAt(state, track, on.x + nx * (SNAP_DISTANCE - 8), on.y + ny * (SNAP_DISTANCE - 8));
+  const dropX = on.x + nx * (SNAP_DISTANCE - 8);
+  const dropY = on.y + ny * (SNAP_DISTANCE - 8);
+  const near = dropAt(state, track, dropX, dropY);
   assert.equal(near, 'snap');
+  assert.equal(state.driving, false);
+  assert.ok(state.settling);
+  assert.ok(Math.hypot(state.x - dropX, state.y - dropY) < 1);
+  step(state, track, 0.05);
+  assert.equal(state.driving, false);
+  assert.ok(Math.hypot(state.x - on.x, state.y - on.y) > 4, 'ease-out should still be in progress');
+  step(state, track, 0.3);
   assert.equal(state.driving, true);
-  assert.ok(Math.hypot(state.x - on.x, state.y - on.y) < SNAP_DISTANCE + 4);
+  assert.equal(state.settling, null);
+  assert.ok(track.nearest(state.x, state.y).dist < 2);
+  assert.ok(state.squash > 0.5, 'landing squash');
 
   const parked = dropAt(state, track, 1420, 24);
   assert.equal(parked, 'park');
@@ -87,6 +103,24 @@ test('downhill is faster than uphill and the car stays on the loop', () => {
   const hit = track.nearest(state.x, state.y);
   assert.ok(hit.dist < 1.5);
   assert.equal(state.driving, true);
+  assert.ok(state.speed >= MIN_SPEED && state.speed <= MAX_SPEED);
+});
+
+test('heading eases toward the tangent instead of snapping', () => {
+  const track = createLoopTrack(1280, 720);
+  const state = createState();
+  reset(state, track);
+  state.s = track.length * 0.22;
+  state.angle = track.pointAt(state.s).angle + Math.PI * 0.85;
+  const before = state.angle;
+  step(state, track, 1 / 60);
+  const target = track.pointAt(state.s).angle;
+  const remaining = Math.abs(lerpAngle(state.angle, target, 1) - state.angle);
+  const moved = Math.abs(lerpAngle(before, state.angle, 1) - before);
+  const initial = Math.abs(lerpAngle(before, target, 1) - before);
+  assert.ok(moved > 0.01, 'angle should start turning');
+  assert.ok(moved < initial * 0.55, `turned too far in one frame (${moved} of ${initial})`);
+  assert.ok(remaining > 0.2);
 });
 
 test('click hit area follows the car and misses empty desktop', () => {
@@ -117,6 +151,16 @@ test('sprite spec matches the designer handoff', () => {
   assert.equal(box.minY, -29);
   assert.equal(box.maxY, 3);
   assert.equal(box.maxY - box.minY, 32);
+});
+
+test('designer sprite files are 128x64 pngs', () => {
+  const dir = path.join(__dirname, '..', 'assets', 'cars');
+  for (let i = 0; i < modelCount(); i++) {
+    const buf = fs.readFileSync(path.join(dir, spriteFileName(i)));
+    assert.equal(buf.readUInt32BE(16), 128);
+    assert.equal(buf.readUInt32BE(20), 64);
+    assert.equal(buf[25], 6);
+  }
 });
 
 test('change car wraps', () => {
