@@ -1,0 +1,30 @@
+html,
+body {
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: transparent;
+  user-select: none;
+  cursor: default;
+}
+
+body.preview {
+  background: #8eabc4;
+}
+
+canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+body.grabbing,
+body.grabbing canvas {
+  cursor: grabbing;
+}
+
+body.over-car,
+body.over-car canvas {
+  cursor: grab;
+}

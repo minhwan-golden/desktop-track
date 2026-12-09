@@ -1,1 +1,119 @@
-# desktop-track
+# Desktop Track
+
+A small always-on-top toy car for the Windows desktop. A blue plastic track loops over the work area: it leaves the top of a thin pillar, hooks right, sweeps down the left side of the screen, runs back just above the taskbar, and zigzags up the pillar. The window is transparent and click-through except on the car, so the desktop stays usable.
+
+![Track and car](docs/screenshots/track.png)
+
+![Car driving the loop](docs/screenshots/car_driving.gif)
+
+## 실행
+
+```bash
+npm install
+npm start
+```
+
+기본 모니터의 작업 영역(작업 표시줄 위)에 트랙이 붙습니다. 자동차 위만 마우스가 닿고, 나머지 화면은 클릭이 그대로 통과합니다.
+
+- 차를 짧게 클릭하면 다음 모델로 바뀝니다 (레이스카, 택시, 픽업, 경찰차, 비틀).
+- 끌어다 트랙에서 약 40px 안에 놓으면 그 지점부터 다시 달리고, 더 멀리 놓으면 그 자리에 주차됩니다.
+- 트레이 메뉴: Reset car, Change car, Quit.
+- 개발 모드(`npm start`)에서는 Ctrl+Shift+Q 로도 종료됩니다.
+
+Windows에서 포터블 exe 만들기:
+
+```bash
+npm install
+npm run build
+```
+
+결과: `dist/DesktopTrack-0.1.0-portable.exe`
+
+## Run in development
+
+```bash
+npm install
+npm start
+```
+
+Quit from the tray icon. An unpackaged run also quits with Ctrl+Shift+Q.
+
+`npm test` checks the loop (taskbar hug, four swings, closed path) plus drag, snap, and click handling.
+
+## Controls
+
+- Drag the car. Releasing within about 40px of the track snaps to the nearest point and it keeps driving. Drop it farther away and it stays parked until you drag it back or choose **Reset car**.
+- A short click (movement under 5px and under about 350ms) cycles the car. A longer press that does not move does nothing.
+- Models, in order: race car, taxi, pickup, police car, beetle. They are drawn on the canvas. Nothing is downloaded when the app runs.
+- The car speeds up a little on downhill stretches and slows a little going up.
+- Tray menu: **Reset car**, **Change car**, **Quit**.
+
+## Car sprites
+
+Built-in canvas cars are the fallback. To replace one, add a transparent PNG. A missing file keeps that canvas car.
+
+| | |
+| --- | --- |
+| Path | `assets/cars/car-1.png` … `assets/cars/car-5.png` |
+| File size | 128×64 px, transparent background |
+| On screen | 64×32 CSS pixels. The file is 2× so it stays sharp on HiDPI. |
+| Pose | side view, facing right, horizontally centered |
+| Anchor | wheel bottoms at **y = 58** (6px above the bottom edge). That point is placed on the track centerline. The road is **24px** wide on screen. |
+| Order | 1 race car, 2 taxi, 3 pickup, 4 police car, 5 beetle |
+
+```
+assets/cars/car-1.png
+assets/cars/car-2.png
+assets/cars/car-3.png
+assets/cars/car-4.png
+assets/cars/car-5.png
+```
+
+![Race car, taxi, pickup, police car, and beetle](docs/screenshots/car_models.png)
+
+## Build a portable Windows exe
+
+On Windows:
+
+```bash
+npm install
+npm run build
+```
+
+electron-builder writes `dist/DesktopTrack-<version>-portable.exe`. Signing is disabled (`signAndEditExecutable: false`) so the build does not need a certificate.
+
+[`.github/workflows/windows.yml`](.github/workflows/windows.yml) runs on every push to `main` and on tags such as `v0.1.0`. It runs the tests, builds the portable exe, uploads it as an Actions artifact, and, for a tag, publishes that exe on the GitHub Releases page.
+
+## Window behavior
+
+- The window uses `screen.getPrimaryDisplay().workArea`, so its bottom edge is the top of the taskbar.
+- Frameless, transparent, always on top, `skipTaskbar`, not shown as an app you alt-tab through (`focusable: false`).
+- Click-through uses `setIgnoreMouseEvents(true, { forward: true })`. The main process watches the cursor, and the window accepts clicks only while the pointer is over the car (or while the car is being dragged).
+- One instance. A second launch exits.
+- When the work area changes (taskbar resize, resolution, monitor change), the window is moved and the track is rebuilt. A car that is driving keeps its place along the loop.
+
+## Layout
+
+| Path | Role |
+| --- | --- |
+| `src/main.js` | Electron window, tray, click-through, display changes |
+| `src/preload.js` | Small bridge to the renderer |
+| `src/renderer/track.js` | Closed loop, arc-length sampling, pillar and road |
+| `src/renderer/sim.js` | Speed, snap, click versus drag |
+| `src/renderer/cars.js` | The five cars |
+| `src/renderer/app.js` | Animation and pointer handling |
+| `src/future/window-edges.js` | Unused seam for a later track along window top edges |
+
+The simulator only needs `pointAt`, `nearest`, and `length`. A future track built from the top edges of open windows can replace `createLoopTrack()` without rewriting the car.
+
+## Screenshots from Linux
+
+`npm run capture` loads the renderer in headless Chrome and writes `docs/screenshots/`. That is a picture of the page, not a Windows desktop. The dark strip under the track in those images is drawn afterward so the taskbar relationship is visible. The real app does not draw a taskbar. The window simply ends where the taskbar begins.
+
+## Limitations
+
+- Primary monitor only.
+- Auto-hide taskbar: Windows expands the work area to the full screen, so the track sits on the bottom edge of the screen and the taskbar can cover it while it is visible.
+- A taskbar docked on the left, right, or top is not a special case. The straight run always follows the bottom of the work area, which matches a taskbar along the bottom.
+- Click-through, the always-on-top level, and taskbar alignment use the usual Electron APIs. They were checked with a Linux smoke launch, not on a physical Windows desktop.
+- The car does not drive along other windows' title bars yet.

@@ -1,0 +1,51 @@
+{
+  "name": "desktop-track",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A toy car that drives a looping track over the Windows desktop.",
+  "main": "src/main.js",
+  "author": "desktop-track",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/minhwan-golden/desktop-track"
+  },
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test",
+    "icons": "node scripts/make-icons.js",
+    "capture": "node scripts/capture.js",
+    "smoke": "electron . --smoke --no-sandbox",
+    "build": "electron-builder --win portable --publish never"
+  },
+  "devDependencies": {
+    "electron": "45.6.2",
+    "electron-builder": "26.18.0",
+    "puppeteer-core": "24.1.0"
+  },
+  "build": {
+    "appId": "com.github.minhwan-golden.desktop-track",
+    "productName": "Desktop Track",
+    "asar": true,
+    "npmRebuild": false,
+    "directories": {
+      "output": "dist",
+      "buildResources": "assets"
+    },
+    "files": [
+      "src/**/*",
+      "assets/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "portable",
+          "arch": ["x64"]
+        }
+      ],
+      "icon": "assets/icon.ico",
+      "signAndEditExecutable": false,
+      "artifactName": "DesktopTrack-${version}-portable.${ext}"
+    }
+  }
+}
